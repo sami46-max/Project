@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuantumShield | BB84 Dashboard</title>
+<style>
+:root{--bg:#0b1220;--card:#121c30;--line:#24334f;--text:#e6edf7;--mute:#8fa3c4;--ok:#2fd6a1;--bad:#ff5d6c;--acc:#5ab0ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{padding:22px 28px;border-bottom:1px solid var(--line)}h1{margin:0;font-size:22px;letter-spacing:.5px}
+header p{margin:2px 0 0;color:var(--mute);font-size:13px}
+main{max-width:1050px;margin:0 auto;padding:22px;display:grid;gap:18px;grid-template-columns:320px 1fr}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+h2{margin:0 0 12px;font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mute)}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
+input[type=text],input[type=number]{width:100%;padding:9px;border-radius:6px;border:1px solid var(--line);background:#0b1220;color:var(--text)}
+.row{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
+.sw{position:relative;width:46px;height:24px}.sw input{display:none}
+.sw span{position:absolute;inset:0;background:#2a3a58;border-radius:24px;cursor:pointer;transition:.2s}
+.sw span:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.sw input:checked+span{background:var(--bad)}.sw input:checked+span:before{transform:translateX(22px)}
+button{width:100%;margin-top:16px;padding:11px;border:0;border-radius:6px;background:var(--acc);color:#04101f;font-weight:700;cursor:pointer}
+button.alt{background:transparent;border:1px solid var(--acc);color:var(--acc);margin-top:8px}
+.badge{display:inline-block;padding:6px 14px;border-radius:20px;font-weight:700;font-size:14px}
+.good{background:#0f3b30;color:var(--ok)}.bad{background:#47161d;color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.stat{background:#0b1220;border:1px solid var(--line);border-radius:8px;padding:10px}
+.stat b{display:block;font-size:20px}.stat small{color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-family:Consolas,monospace}
+th,td{padding:5px 6px;text-align:center;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:600}
+tr.m td{color:var(--ok)}tr.x td{color:#5c6d8c}
+code{display:block;word-break:break-all;background:#0b1220;padding:8px;border-radius:6px;font-size:12px;color:var(--acc)}
+.bars{display:flex;gap:30px;align-items:flex-end;height:150px;border-bottom:1px solid var(--line);position:relative;padding:0 20px}
+.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.bar div{width:60%;border-radius:4px 4px 0 0;min-height:2px}.bar span{font-size:12px;color:var(--mute);margin-top:6px;position:absolute;bottom:-24px}
+.thr{position:absolute;left:0;right:0;border-top:2px dashed #ffc857}.thr em{position:absolute;right:4px;top:-18px;font-size:11px;color:#ffc857;font-style:normal}
+.full{grid-column:1/-1}.hide{display:none}.muted{color:var(--mute)}
+</style></head><body>
+<header><h1>QuantumShield</h1><p>BB84 quantum key distribution simulator with eavesdropper detection | Group 10</p></header>
+<main>
+<section class="card"><h2>Control panel</h2>
+<label>Message from Alice to Bob</label><input type="text" id="msg" value="Meet me at 5 PM">
+<label>Number of qubits</label><input type="number" id="n" value="512" min="64" max="4096" step="64">
+<div class="row"><span>Eve (attacker) active</span><label class="sw"><input type="checkbox" id="eve"><span></span></label></div>
+<button onclick="run()">Run BB84 session</button>
+<button class="alt" id="cmpbtn" onclick="compare()">Compare with vs without Eve</button></section>
+
+<section class="card"><h2>Result</h2>
+<p id="empty" class="muted">Run a session to see the result.</p>
+<div id="res" class="hide">
+<span id="badge" class="badge"></span>
+<div class="stats">
+<div class="stat"><b id="s1"></b><small>Sifted bits</small></div>
+<div class="stat"><b id="s2"></b><small>Sample compared</small></div>
+<div class="stat"><b id="s3"></b><small>QBER</small></div>
+<div class="stat"><b id="s4"></b><small>Final key bits</small></div></div>
+<div id="enc" class="hide"><h2>Encrypted message (AES-256-GCM)</h2><code id="ct"></code>
+<h2 style="margin-top:12px">Bob decrypts</h2><code id="pt"></code></div>
+<p id="rej" class="hide muted">Key discarded. No message was sent. Eve's interception raised the error rate above the safe threshold.</p></div></section>
+
+<section class="card full hide" id="cmp"><h2>Average QBER over 20 runs each</h2>
+<div class="bars" id="bars"></div><div style="height:30px"></div></section>
+
+<section class="card full"><h2>First 16 qubits (Alice to Bob)</h2>
+<table><thead><tr><th>#</th><th>Alice bit</th><th>Alice basis</th><th>Bob basis</th><th>Bob bit</th><th>Kept?</th></tr></thead><tbody id="tb"></tbody></table>
+<p class="muted" style="font-size:12px">Basis 0 = rectilinear, 1 = diagonal. Only rows with matching bases are kept (green).</p></section>
+
+
+
+<section class="card full"><h2>Session history (SQLite)</h2>
+<table><thead><tr><th>Time</th><th>Qubits</th><th>Eve</th><th>QBER</th><th>Result</th><th>Key bits</th></tr></thead><tbody id="hist"></tbody></table></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),pct=x=>(x*100).toFixed(1)+"%";
+async function run(){
+ const r=await (await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({message:$("msg").value,n_qubits:+$("n").value,eve:$("eve").checked})})).json();
+ $("empty").classList.add("hide");$("res").classList.remove("hide");
+ $("badge").className="badge "+(r.accepted?"good":"bad");
+ $("badge").textContent=r.accepted?"KEY ACCEPTED: channel is secure":"ATTACK DETECTED: key discarded";
+ $("s1").textContent=r.sifted_len;$("s2").textContent=r.sample_size;$("s3").textContent=pct(r.qber);$("s4").textContent=r.key_len;
+ $("enc").classList.toggle("hide",!r.accepted);$("rej").classList.toggle("hide",r.accepted);
+ if(r.accepted){$("ct").textContent=r.ciphertext;$("pt").textContent=r.decrypted??"Decryption failed";}
+ $("tb").innerHTML=r.preview.map((p,i)=>`<tr class="${p.match?"m":"x"}"><td>${i+1}</td><td>${p.alice_bit}</td><td>${p.alice_basis}</td><td>${p.bob_basis}</td><td>${p.bob_bit}</td><td>${p.match?"Yes":"No"}</td></tr>`).join("");
+ loadHist();}
+async function compare(){
+ const btn=$("cmpbtn");btn.textContent="Running 40 sessions...";btn.disabled=true;
+ try{
+  const resp=await fetch("/api/compare?runs=20");
+  if(!resp.ok)throw new Error("Server error "+resp.status);
+  const c=await resp.json(),max=0.35;
+  const bar=(v,l,col)=>`<div class="bar"><div style="height:${v/max*100}%;background:${col}"></div><span>${l} (${pct(v)})</span></div>`;
+  $("bars").innerHTML=bar(c.without_eve.avg,"Without Eve","var(--ok)")+bar(c.with_eve.avg,"With Eve","var(--bad)")+
+   `<div class="thr" style="bottom:${c.threshold/max*100}%"><em>Threshold ${pct(c.threshold)}</em></div>`;
+  $("cmp").classList.remove("hide");
+  $("cmp").scrollIntoView({behavior:"smooth",block:"center"});
+ }catch(e){alert("Comparison failed: "+e.message);}
+ btn.textContent="Compare with vs without Eve";btn.disabled=false;}
+async function loadHist(){
+ const h=await (await fetch("/api/history")).json();
+ $("hist").innerHTML=h.map(x=>`<tr><td>${x.time}</td><td>${x.n}</td><td>${x.eve?"ON":"OFF"}</td><td>${pct(x.qber)}</td><td>${x.accepted?"Accepted":"Detected"}</td><td>${x.key_len}</td></tr>`).join("");}
+loadHist();
+</script></body></html>
